@@ -1,0 +1,6 @@
+*questions*.json
+*handoff*
+.env*
+node_modules/
+.firebase/
+*.log
