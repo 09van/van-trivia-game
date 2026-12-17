@@ -100,6 +100,16 @@ async function command(op,arg){
  if(!result.committed)throw Error('Game changed. Check the current screen.')
  }finally{busy=false}
 }
+function askHost(label,initial,options){
+ return new Promise(resolve=>{
+ const panel=document.createElement('dialog')
+ panel.style.color='white';panel.style.background='#07112a';panel.innerHTML='<form method="dialog"><label>'+esc(label)+(options?'<select>'+options.map((v,i)=>'<option value="t'+i+'">'+esc(v)+'</option>').join('')+'</select>':'<input type="number" step="1" required>')+'</label><button value="save">Apply</button><button value="cancel" formnovalidate>Cancel</button></form>'
+ const field=panel.querySelector('input,select')
+ field.value=initial
+ panel.onclose=()=>{panel.remove();resolve(panel.returnValue==='save'?field.value:null)}
+ document.body.append(panel);panel.showModal();field.focus()
+ })
+}
 root.onclick=async e=>{
  const b=e.target.closest('[data-op]');if(!b||busy)return
  let {op,arg}=b.dataset
@@ -116,13 +126,13 @@ root.onclick=async e=>{
  if(op==='reject')return remove(at('requests/'+arg))
  if(op==='assign'||op==='move'){
  if(!p.phase)throw Error('Create a lobby first')
- const v=requests[arg],k=op==='move'?'t'+(Number(prompt(groups.map((g,i)=>(i+1)+' '+g).join('\n')))-1):v.group
+ const v=requests[arg],k=op==='move'?await askHost('Assign group',v.group,groups):v.group
  if(!/^t[0-4]$/.test(k))return
  if(p.teams?.[k]&&!confirm('Replace the device for '+p.teams[k].name+'? Verify the phone code first.'))return
  await command('assign',{uid:arg,key:k,name:v.name});await remove(at('requests/'+arg));return
  }
  if(op==='score'){
- const x=prompt('New total',p.teams[arg].score);if(!x?.trim())return
+ const x=await askHost('New total for '+p.teams[arg].name,p.teams[arg].score);if(!x?.trim())return
  arg={key:arg,score:Number(x)}
  }
  if(op==='volume')arg=p.volume?0:35
