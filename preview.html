@@ -1,0 +1,105 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Van Trivia · Motion preview</title><link rel="stylesheet" href="motion.css"><style>.mix{background:#07112a;color:white;max-width:min(90vw,540px);max-height:90vh;border:3px solid var(--a)}.mix label{display:block;margin:12px}.mix form{padding:0;box-shadow:none;border:0}.mix::backdrop{background:#070b1ae8}
+.splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;pointer-events:none;animation:swipe 1.05s both;overflow:hidden}
+.splash:before,.splash:after{content:'';position:absolute;inset:-20%;background:repeating-conic-gradient(from 17deg,var(--a) 0 3deg,transparent 3deg 12deg);clip-path:polygon(0 44%,100% 16%,94% 55%,100% 59%,0 84%);animation:spin 1s both}
+.splash:after{background:#080811;inset:0;clip-path:polygon(0 42%,45% 31%,43% 37%,97% 17%,90% 38%,100% 38%,98% 60%,65% 65%,70% 72%,9% 81%,15% 63%,0 66%);animation:none}
+.splash b{position:relative;z-index:2;color:white;font:1000 italic 10vw/1 Arial Black,Arial;letter-spacing:-.06em;text-shadow:.055em .05em var(--a);transform:rotate(-7deg);animation:slam .4s both}
+@keyframes swipe{0%{transform:translateX(-110%)}18%,76%{transform:translateX(0)}100%{transform:translateX(110%)}}
+@keyframes slam{0%{transform:scale(2) rotate(-20deg)}70%{transform:scale(.89) rotate(-6deg)}}
+@keyframes spin{to{transform:rotate(14deg)}}
+@media(prefers-reduced-motion:reduce){.splash,.splash:before,.splash b,.win{animation:none!important}.splash{display:none}}
+.art img{background:#0d1730}
+.credit{display:block;color:var(--a);font-size:14px;margin-top:20px;text-decoration:underline}
+</style><body class="display"><header><a>VAN <em>TRIVIA</em> GAME</a><span id="net">PREVIEW</span><button id="prev">← Back</button><button id="next">Reveal →</button></header><main id="app"></main><script>function cards(phone){
+ return '<div class="cards '+(visuals.includes(p.n)&&!p.duel?'art':'')+'">'+p.options.map((v,i)=>{
+ const image=visuals.includes(p.n)&&!p.duel?'<img src="'+art[p.id+'-'+i]+'" alt="">':''
+ const label=image+'<span><i>'+String.fromCharCode(65+i)+'</i> '+esc(v)+'</span>'
+ return phone?button('submit',label,i,!left()||sending):'<div class="card '+(p.correct?p.correct.includes(i)?'win':'miss':'')+'">'+label+'</div>'
+ }).join('')+'</div>'
+}
+function stage(phone=false){
+ const h=p.phase
+ if(!h)return '<h2>Waiting for host…</h2>'
+ if(h==='lobby')return phone?'<h2>You’re in!</h2>Watch the TV.': '<h2>Scan to join</h2>'+(p.qr?qr():'Waiting for the host')
+ if(h==='end')return '<h3>Winner</h3><h1>'+names([p.winner])+'</h1>'
+ const title='<div class="bar"><b>'+(p.duel?'Tie-breaker':(p.n===20?'FINAL · ':'')+p.id+' / 20 · '+p.points+' PT')+'</b>'+(timed()?'<strong id="clock">'+left()+'</strong>':h==='reveal'?'ANSWER':'')+'</div>'
+ if(h==='announce')return title+'<h2>Doubling down</h2>'+ (names(active(p).filter(k=>p.doubled?.[k]))||'Everyone passed')
+ if(phone&&timed()&&!p.eligible?.[key])return title+'Watch the TV'
+ if(phone&&timed()&&own&&own.token===p.token)return title+'<h2>Locked ✓</h2>'+esc(h==='vote'?own.value?'Double Down':'Pass':p.options[own.value])
+ if(phone&&timed()&&!left())return title+'<h2>Time’s up</h2>'
+ if(h==='vote')return title+'<h2>Double Down?</h2>Risk ±'+p.points*2+' points. No vote means pass.'+(phone?'<p>'+button('submit','Double Down',1,sending)+button('submit','Pass',0,sending)+'</p>':'')
+ if(phone&&h==='reveal')return title+'<h2>'+esc(p.teams[key].result||'Spectating')+'</h2>'+p.correct.map(i=>esc(p.options[i])).join(' / ')
+ return title+(phone?'':'<h2>'+esc(p.question)+'</h2>')+cards(phone)
+}
+let lastScene='',priorTheme=0
+const logo='<div class="logotype" aria-label="Van Trivia Game"><span>Van</span><span>Trivia</span><span>Game</span></div>'
+function lobbyPoster(){
+ return logo+'<div class="lobbyQR"><h2>'+(p.qr?'Scan to join':'Get ready')+'</h2>'+(p.qr?qr():'')+'</div>'
+}
+function board(){
+ let teams=rank(p)
+ let rows=teams.map(([k,t],i)=>'<article data-seat="'+k+'" style="--team:'+t.color+'"><i>'+String(i+1).padStart(2,'0')+'</i><b>'+esc(t.name)+(p.doubled?.[k]?' ×2':'')+'</b><strong>'+t.score+'</strong><small>'+esc(t.result||'')+'</small></article>').join('')
+ if(p.phase==='lobby')for(let i=teams.length;i<5;i++)rows+='<article class="empty"><i>0'+(i+1)+'</i><b>Open seat</b><strong>—</strong></article>'
+ return '<aside><h3>Standings</h3>'+rows+'<small>'+(p.phase==='lobby'?teams.length+' / 5 teams ready':'Party penalties are optional. Nonalcoholic is fine.')+'</small></aside>'
+}
+function render(){
+ const mode=Math.ceil((p.n||1)/5),scene=[p.phase,p.id,p.token,p.qr].join('/')
+ const previous=new Map([...root.querySelectorAll('[data-seat]')].map(el=>[el.dataset.seat,{y:el.getBoundingClientRect().top,score:el.querySelector('strong').textContent}]))
+ document.body.dataset.theme=mode
+ document.body.dataset.phase=p.phase||'waiting'
+ if(host)dashboard()
+ else if(tv){
+ root.innerHTML='<section>'+(p.phase==='lobby'?lobbyPoster():p.qr?qr():stage())+'</section>'+board()
+ sound(p,left())
+ }else phoneView()
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&root.animate){
+ const ease='cubic-bezier(.18,.83,.22,1)'
+ const enter=(node,x,y,duration,delay=0)=>node?.animate([{translate:x+' '+y,opacity:0},{translate:'0 0',opacity:1}],{duration,delay,easing:ease,fill:'backwards'})
+ if(lastScene!==scene&&p.phase){
+ const change=priorTheme&&priorTheme!==mode
+ if(tv&&change){
+ const slash=document.createElement('div')
+ slash.style.cssText='position:fixed;pointer-events:none;inset:-5% -40%;z-index:15;background:linear-gradient(90deg,var(--red) 8%,var(--ink) 8% 85%,var(--a) 85%);transform:skewX(-24deg)'
+ document.body.append(slash)
+ slash.animate([{translate:'-110% 0'},{translate:'0 0',offset:.44},{translate:'110% 0'}],{duration:570,easing:'cubic-bezier(.65,0,.25,1)'}).finished.then(()=>slash.remove())
+ }
+ if(p.phase!=='reveal'){
+ const delay=change&&tv?170:0
+ enter(root.querySelector('section h2, .play h2, section h1,.logotype'),'-6vw','1vh',400,delay)
+ enter(root.querySelector('.bar,.lobbyQR'),'3vw','-2vh',330,delay)
+ root.querySelectorAll('.cards > *').forEach((el,i)=>enter(el,i%2?'3vw':'-3vw','1vh',260,delay+i*32))
+ }else{
+ root.querySelectorAll('.win').forEach(el=>el.animate([{scale:'.94'},{scale:'1.045',offset:.56},{scale:'1'}],{duration:440,delay:tv?620:0,easing:ease}))
+ root.querySelectorAll('.miss').forEach(el=>el.animate([{opacity:1},{opacity:.58}],{duration:390}))
+ if(!tv&&!host)enter(root.querySelector('h2'),'0','16px',270)
+ }
+ }
+ if(tv)root.querySelectorAll('[data-seat]').forEach(el=>{
+ const old=previous.get(el.dataset.seat)
+ if(!old){enter(el,'7vw','0',420);return}
+ const dy=old.y-el.getBoundingClientRect().top
+ if(Math.abs(dy)>3)el.animate([{translate:'0 '+dy+'px'},{translate:'0 0'}],{duration:520,easing:ease})
+ if(old.score!==el.querySelector('strong').textContent)el.querySelector('strong').animate([{scale:'1.55',color:'#fff'},{scale:'1'}],{duration:600,easing:ease})
+ })
+ }
+ priorTheme=mode;lastScene=scene
+}
+const root=document.getElementById('app'),host=false,tv=true
+const esc=x=>String(x),names=keys=>keys.map(k=>p.teams[k].name).join(' + ')
+const rank=p=>Object.entries(p.teams).sort((a,b)=>b[1].score-a[1].score),active=p=>Object.keys(p.teams),timed=()=>['answer','vote'].includes(p.phase),left=()=>p.phase==='vote'?60:10,visuals=[]
+const qr=()=>'<div style="font:italic 900 3vw var(--bold);background:var(--ink);padding:1em">PREVIEW</div>'
+function sound(p){if(p.phase==='reveal'){const layer=document.createElement('div');layer.className='splash';layer.innerHTML='<b>★ &nbsp; TA-DA! &nbsp; ★</b>';document.body.append(layer);setTimeout(()=>layer.remove(),1100)}}
+let p={},i=0
+const samples=[['Which ocean is the largest?','Pacific','Atlantic','Indian','Arctic'],['Which instrument has 88 keys?','Violin','Piano','Flute','Cello'],['Which planet is called the Red Planet?','Neptune','Saturn','Mars','Venus'],['Which city hosted the first modern Olympics?','London','Tokyo','Paris','Athens']]
+function show(j){
+ i=(j+8)%8
+ const k=Math.floor(i/2),q=samples[k],r=i%2
+ p={phase:r?'reveal':'answer',question:q[0],options:q.slice(1),points:k+1,n:k*5+1,id:'Q'+String(k*5+1).padStart(2,'0'),token:i,correct:r?[k]:null,teams:{}}
+ ;['Midnight','Neon Club','Daybreak','Lucky Stars','After Hours'].forEach((name,a)=>p.teams['t'+a]={name,color:['#86efff','#ffe369','#ff8daf','#99f592','#ceafff'][a],score:5-a+k*6+(r&&a%2?2:0),result:r?a%2?'✓ Correct':'✕ Miss':''})
+ render()
+ document.getElementById('next').textContent=r?'Next theme →':'Reveal →'
+}
+document.getElementById('next').onclick=()=>show(i+1)
+document.getElementById('prev').onclick=()=>show(i-1)
+document.onkeydown=e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)}
+show(0)
+</script></body></html>
