@@ -1,8 +1,8 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Van Trivia · Motion preview</title><link rel="stylesheet" href="standings.css"><style>.mix{background:#07112a;color:white;max-width:min(90vw,540px);max-height:90vh;border:3px solid var(--a)}.mix label{display:block;margin:12px}.mix form{padding:0;box-shadow:none;border:0}.mix::backdrop{background:#070b1ae8}
-.splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;pointer-events:none;animation:swipe 1.05s both;overflow:hidden}
+.splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;pointer-events:none;animation:swipe 1.2s both;overflow:hidden}
 .splash:before,.splash:after{content:'';position:absolute;inset:-20%;background:repeating-conic-gradient(from 17deg,var(--a) 0 3deg,transparent 3deg 12deg);clip-path:polygon(0 44%,100% 16%,94% 55%,100% 59%,0 84%);animation:spin 1s both}
 .splash:after{background:#080811;inset:0;clip-path:polygon(0 42%,45% 31%,43% 37%,97% 17%,90% 38%,100% 38%,98% 60%,65% 65%,70% 72%,9% 81%,15% 63%,0 66%);animation:none}
-.splash b{position:relative;z-index:2;color:white;font:1000 italic 10vw/1 Arial Black,Arial;letter-spacing:-.06em;text-shadow:.055em .05em var(--a);transform:rotate(-7deg);animation:slam .4s both}
+.splash b{white-space:nowrap;position:relative;z-index:2;color:white;font:1000 italic 9vw/1 Arial Black,Arial;letter-spacing:-.06em;text-shadow:.055em .05em var(--a);transform:rotate(-7deg);animation:slam .4s both}
 @keyframes swipe{0%{transform:translateX(-110%)}18%,76%{transform:translateX(0)}100%{transform:translateX(110%)}}
 @keyframes slam{0%{transform:scale(2) rotate(-20deg)}70%{transform:scale(.89) rotate(-6deg)}}
 @keyframes spin{to{transform:rotate(14deg)}}
@@ -166,7 +166,7 @@ const root=document.getElementById('app'),host=false,tv=true
 const esc=x=>String(x),names=keys=>keys.map(k=>p.teams[k].name).join(' + ')
 const rank=p=>Object.entries(p.teams).sort((a,b)=>b[1].score-a[1].score),active=p=>Object.keys(p.teams),timed=()=>['answer','vote'].includes(p.phase),left=()=>demoTime,visuals=[]
 const qr=()=>'<div style="font:italic 900 3vw var(--bold);background:var(--ink);padding:1em">PREVIEW</div>'
-function sound(p){if(p.phase==='reveal'){const layer=document.createElement('div');layer.className='splash';layer.innerHTML='<b>★ &nbsp; TA-DA! &nbsp; ★</b>';document.body.append(layer);setTimeout(()=>layer.remove(),1100)}}
+function sound(p){if(p.phase==='reveal'){const layer=document.createElement('div');layer.className='splash';layer.innerHTML='<b>★ TIME’S UP! ★</b>';document.body.append(layer);setTimeout(()=>layer.remove(),1230)}}
 let context,master,volume=.65,demoTime=10,metronome
 const now=()=>Date.now()
 const samples=[['Which ocean is the largest?','Pacific','Atlantic','Indian','Arctic'],['Which instrument has 88 keys?','Violin','Piano','Flute','Cello'],['Which planet is called the Red Planet?','Neptune','Saturn','Mars','Venus'],['Which city hosted the first modern Olympics?','London','Tokyo','Paris','Athens']]
