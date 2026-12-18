@@ -1,4 +1,4 @@
-export const groups=['Jannine & Shawny','Alison & Jack','Tori & Arir','Sam & Calvin','Sangmin, Russel & John']
+export const groups=Array.from({length:5},(_,i)=>'Team '+(i+1))
 export const visuals=[3,4,7,8,10]
 export const entries=o=>Object.entries(o||{})
 export const rank=p=>entries(p.teams).sort((a,b)=>b[1].score-a[1].score)
