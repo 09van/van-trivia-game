@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Van Trivia · Motion preview</title><link rel="stylesheet" href="motion.css"><style>.mix{background:#07112a;color:white;max-width:min(90vw,540px);max-height:90vh;border:3px solid var(--a)}.mix label{display:block;margin:12px}.mix form{padding:0;box-shadow:none;border:0}.mix::backdrop{background:#070b1ae8}
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Van Trivia · Motion preview</title><link rel="stylesheet" href="standings.css"><style>.mix{background:#07112a;color:white;max-width:min(90vw,540px);max-height:90vh;border:3px solid var(--a)}.mix label{display:block;margin:12px}.mix form{padding:0;box-shadow:none;border:0}.mix::backdrop{background:#070b1ae8}
 .splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;pointer-events:none;animation:swipe 1.05s both;overflow:hidden}
 .splash:before,.splash:after{content:'';position:absolute;inset:-20%;background:repeating-conic-gradient(from 17deg,var(--a) 0 3deg,transparent 3deg 12deg);clip-path:polygon(0 44%,100% 16%,94% 55%,100% 59%,0 84%);animation:spin 1s both}
 .splash:after{background:#080811;inset:0;clip-path:polygon(0 42%,45% 31%,43% 37%,97% 17%,90% 38%,100% 38%,98% 60%,65% 65%,70% 72%,9% 81%,15% 63%,0 66%);animation:none}
@@ -9,7 +9,7 @@
 @media(prefers-reduced-motion:reduce){.splash,.splash:before,.splash b,.win{animation:none!important}.splash{display:none}}
 .art img{background:#0d1730}
 .credit{display:block;color:var(--a);font-size:14px;margin-top:20px;text-decoration:underline}
-</style><body class="display"><header><a>VAN <em>TRIVIA</em> GAME</a><span id="net">PREVIEW</span><button id="prev">← Back</button><button id="next">Reveal →</button></header><main id="app"></main><script>function cards(phone){
+</style><body class="display"><header><a>VAN <em>TRIVIA</em> GAME</a><span id="net">PREVIEW</span><button id="run">Test countdown</button><button id="prev">← Back</button><button id="next">Reveal →</button></header><main id="app"></main><script>function cards(phone){
  return '<div class="cards '+(visuals.includes(p.n)&&!p.duel?'art':'')+'">'+p.options.map((v,i)=>{
  const image=visuals.includes(p.n)&&!p.duel?'<img src="'+art[p.id+'-'+i]+'" alt="">':''
  const label=image+'<span><i>'+String.fromCharCode(65+i)+'</i> '+esc(v)+'</span>'
@@ -30,6 +30,72 @@ function stage(phone=false){
  if(phone&&h==='reveal')return title+'<h2>'+esc(p.teams[key].result||'Spectating')+'</h2>'+p.correct.map(i=>esc(p.options[i])).join(' / ')
  return title+(phone?'':'<h2>'+esc(p.question)+'</h2>')+cards(phone)
 }
+let tickKey='',chartHandle,autoToken='',autoAt=0
+function tickGain(n,total){
+ const progress=1-(n-1)/Math.max(1,total-1)
+ return .13+.74*progress**2.2
+}
+function clockTick(n,total){
+ if(!context||!master||!volume||context.state!=='running')return
+ const rate=context.sampleRate,len=Math.ceil(rate*.066)
+ const b=context.createBuffer(1,len,rate),a=b.getChannelData(0)
+ let prev=0
+ for(let i=0;i<len;i++){
+ const x=Math.random()*2-1,t=i/rate
+ a[i]=(x-prev)*.42*(Math.exp(-t*180)+(t>=.014?.46*Math.exp(-(t-.014)*120):0))
+ prev=x
+ }
+ const src=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain()
+ filter.type='bandpass';filter.frequency.value=n%2?2550:3150;filter.Q.value=.76
+ src.buffer=b;gain.gain.value=tickGain(n,total)
+ src.connect(filter);filter.connect(gain);gain.connect(master);src.start()
+}
+function updateTimer(n){
+ const clock=document.getElementById('clock')
+ if(clock&&clock.dataset.sec!==String(n)){
+ clock.textContent=n;clock.dataset.sec=n
+ clock.classList.toggle('urgent',n>0&&n<=3)
+ }
+ if(!tv||n<=0||!timed())return
+ const id=p.token+'/'+p.phase+'/'+n
+ if(tickKey===id)return
+ tickKey=id
+ clockTick(n,p.phase==='vote'?60:10)
+}
+function checkpoint(state){
+ return state.phase==='reveal'&&!state.duel&&[5,10,15,20].includes(state.n)&&state.id==='Q'+String(state.n).padStart(2,'0')
+}
+function chartOn(){
+ if(!checkpoint(p)||p.qr)return false
+ if(typeof p.chart==='boolean')return p.chart
+ if(autoToken!==p.token){autoToken=p.token;autoAt=now()+4000}
+ return now()>=(p.revealedAt?p.revealedAt+4000:autoAt)
+}
+function syncChart(){
+ clearTimeout(chartHandle)
+ if((tv||host)&&checkpoint(p)&&!p.qr&&typeof p.chart!=='boolean'&&!chartOn()){
+ const until=(p.revealedAt?p.revealedAt+4000:autoAt)-now()
+ chartHandle=setTimeout(render,Math.max(25,until+15))
+ }
+}
+function statsHTML(){
+ const rows=rank(p),scores=rows.map(([,t])=>t.score),low=Math.min(0,...scores),high=Math.max(0,...scores),range=high-low||1
+ const zero=-low/range*100,top=scores[0],shared=scores.filter(v=>v===top).length>1
+ const title=shared?'Tied for first':'In the lead'
+ const leaderNames=rows.filter(([,t])=>t.score===top).map(([,t])=>esc(t.name)).join(' · ')
+ return '<div class="scoreArt" aria-hidden="true"><div class="emblem"><div>✦</div><b>1</b><div>★ ★ ★</div></div></div>'+
+ '<div class="scoreBody"><div class="kicker">'+esc(p.id)+' &nbsp; / &nbsp; DOUBLE DOWN</div><h2>Standings</h2>'+
+ '<div class="frontRunner"><span>★ '+title+'</span> '+leaderNames+'</div>'+
+ '<div class="bars" style="--zero:'+zero+'%">'+rows.map(([k,t],i)=>{
+ const head=t.score===top,position=scores.indexOf(t.score)+1
+ const length=Math.abs(t.score)/range*100
+ return '<div class="scoreRow '+(head?'firstPlace':'')+'" style="--team:'+t.color+';--delay:'+(i*65)+'ms">'+
+ '<div class="rankNum">'+(head?'★':position)+'</div><div class="squad">'+esc(t.name)+'</div>'+
+ '<div class="track"><div class="fillBar" style="left:'+Math.max(0,zero-(t.score<0?length:0))+'%;width:'+length+'%;transform-origin:'+(t.score<0?'right':'left')+'"></div></div>'+
+ '<div class="total">'+t.score+'</div></div>'
+ }).join('')+'</div><div class="axisLabel">TOTAL POINTS</div></div>'
+}
+
 let lastScene='',priorTheme=0
 const logo='<div class="logotype" aria-label="Van Trivia Game"><span>Van</span><span>Trivia</span><span>Game</span></div>'
 function lobbyPoster(){
@@ -42,7 +108,19 @@ function board(){
  return '<aside><h3>Standings</h3>'+rows+'<small>'+(p.phase==='lobby'?teams.length+' / 5 teams ready':'Party penalties are optional. Nonalcoholic is fine.')+'</small></aside>'
 }
 function render(){
- const mode=Math.ceil((p.n||1)/5),scene=[p.phase,p.id,p.token,p.qr].join('/')
+ syncChart()
+ const full=tv&&chartOn()
+ const mode=Math.ceil((p.n||1)/5),scene=[p.phase,p.id,p.token,p.qr,full].join('/')
+ if(full){
+ const identity=JSON.stringify([p.token,rank(p).map(([k,t])=>[k,t.name,t.score,t.color])])
+ document.body.dataset.theme=mode
+ document.body.dataset.phase='scores'
+ if(root.dataset.chart!==identity){root.innerHTML=statsHTML();root.dataset.chart=identity}
+ lastScene=scene;priorTheme=mode
+ 
+ return
+ }
+ delete root.dataset.chart
  const previous=new Map([...root.querySelectorAll('[data-seat]')].map(el=>[el.dataset.seat,{y:el.getBoundingClientRect().top,score:el.querySelector('strong').textContent}]))
  document.body.dataset.theme=mode
  document.body.dataset.phase=p.phase||'waiting'
@@ -82,24 +160,45 @@ function render(){
  })
  }
  priorTheme=mode;lastScene=scene
+ if(timed())updateTimer(left())
 }
 const root=document.getElementById('app'),host=false,tv=true
 const esc=x=>String(x),names=keys=>keys.map(k=>p.teams[k].name).join(' + ')
-const rank=p=>Object.entries(p.teams).sort((a,b)=>b[1].score-a[1].score),active=p=>Object.keys(p.teams),timed=()=>['answer','vote'].includes(p.phase),left=()=>p.phase==='vote'?60:10,visuals=[]
+const rank=p=>Object.entries(p.teams).sort((a,b)=>b[1].score-a[1].score),active=p=>Object.keys(p.teams),timed=()=>['answer','vote'].includes(p.phase),left=()=>demoTime,visuals=[]
 const qr=()=>'<div style="font:italic 900 3vw var(--bold);background:var(--ink);padding:1em">PREVIEW</div>'
 function sound(p){if(p.phase==='reveal'){const layer=document.createElement('div');layer.className='splash';layer.innerHTML='<b>★ &nbsp; TA-DA! &nbsp; ★</b>';document.body.append(layer);setTimeout(()=>layer.remove(),1100)}}
-let p={},i=0
+let context,master,volume=.65,demoTime=10,metronome
+const now=()=>Date.now()
 const samples=[['Which ocean is the largest?','Pacific','Atlantic','Indian','Arctic'],['Which instrument has 88 keys?','Violin','Piano','Flute','Cello'],['Which planet is called the Red Planet?','Neptune','Saturn','Mars','Venus'],['Which city hosted the first modern Olympics?','London','Tokyo','Paris','Athens']]
+let p={},i=0
 function show(j){
- i=(j+8)%8
- const k=Math.floor(i/2),q=samples[k],r=i%2
- p={phase:r?'reveal':'answer',question:q[0],options:q.slice(1),points:k+1,n:k*5+1,id:'Q'+String(k*5+1).padStart(2,'0'),token:i,correct:r?[k]:null,teams:{}}
- ;['Midnight','Neon Club','Daybreak','Lucky Stars','After Hours'].forEach((name,a)=>p.teams['t'+a]={name,color:['#86efff','#ffe369','#ff8daf','#99f592','#ceafff'][a],score:5-a+k*6+(r&&a%2?2:0),result:r?a%2?'✓ Correct':'✕ Miss':''})
+ clearInterval(metronome)
+ i=(j+12)%12
+ const k=Math.floor(i/3),q=samples[k],step=i%3,n=k*5+5
+ demoTime=10
+ p={phase:step?'reveal':'answer',question:q[0],options:q.slice(1),points:k+1,n,id:'Q'+String(n).padStart(2,'0'),token:i,correct:step?[k]:null,teams:{},revealedAt:now()}
+ if(step===2)p.chart=true
+ ;['Midnight','Neon Club','Daybreak','Lucky Stars','After Hours'].forEach((name,a)=>p.teams['t'+a]={name,color:['#86efff','#ffe369','#ff8daf','#99f592','#ceafff'][a],score:[[4,6,3,0,-2],[14,12,9,7,4],[26,26,22,16,11],[43,54,32,27,18]][k][a],result:step?a%2?'✓ Correct':'✕ Miss':''})
  render()
- document.getElementById('next').textContent=r?'Next theme →':'Reveal →'
+ document.getElementById('next').textContent=['Reveal →','Standings →','Next theme →'][step]
+ document.getElementById('run').textContent='Test countdown'
+ if(step===1){clearTimeout(chartHandle);chartHandle=setTimeout(()=>show(i+1),4000)}
+}
+document.getElementById('run').onclick=()=>{
+ if(!context){context=new AudioContext();master=context.createGain();master.gain.value=volume;master.connect(context.destination)}
+ context.resume()
+ tickKey=''
+ show(i-i%3)
+ const start=performance.now()
+ document.getElementById('run').textContent='Restart timer'
+ metronome=setInterval(()=>{
+ demoTime=Math.max(0,10-Math.floor((performance.now()-start)/1000))
+ updateTimer(demoTime)
+ if(!demoTime)show(i+1)
+ },50)
 }
 document.getElementById('next').onclick=()=>show(i+1)
 document.getElementById('prev').onclick=()=>show(i-1)
 document.onkeydown=e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)}
-show(0)
+show(2)
 </script></body></html>
