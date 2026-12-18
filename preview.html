@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Van Trivia · Motion preview</title><link rel="stylesheet" href="standings.css"><style>.mix{background:#07112a;color:white;max-width:min(90vw,540px);max-height:90vh;border:3px solid var(--a)}.mix label{display:block;margin:12px}.mix form{padding:0;box-shadow:none;border:0}.mix::backdrop{background:#070b1ae8}
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Van Trivia · Motion preview</title><link rel="stylesheet" href="victory.css"><style>.mix{background:#07112a;color:white;max-width:min(90vw,540px);max-height:90vh;border:3px solid var(--a)}.mix label{display:block;margin:12px}.mix form{padding:0;box-shadow:none;border:0}.mix::backdrop{background:#070b1ae8}
 .splash{position:fixed;inset:0;z-index:99;display:grid;place-items:center;pointer-events:none;animation:swipe 1.2s both;overflow:hidden}
 .splash:before,.splash:after{content:'';position:absolute;inset:-20%;background:repeating-conic-gradient(from 17deg,var(--a) 0 3deg,transparent 3deg 12deg);clip-path:polygon(0 44%,100% 16%,94% 55%,100% 59%,0 84%);animation:spin 1s both}
 .splash:after{background:#080811;inset:0;clip-path:polygon(0 42%,45% 31%,43% 37%,97% 17%,90% 38%,100% 38%,98% 60%,65% 65%,70% 72%,9% 81%,15% 63%,0 66%);animation:none}
@@ -9,7 +9,7 @@
 @media(prefers-reduced-motion:reduce){.splash,.splash:before,.splash b,.win{animation:none!important}.splash{display:none}}
 .art img{background:#0d1730}
 .credit{display:block;color:var(--a);font-size:14px;margin-top:20px;text-decoration:underline}
-</style><body class="display"><header><a>VAN <em>TRIVIA</em> GAME</a><span id="net">PREVIEW</span><button id="run">Test countdown</button><button id="prev">← Back</button><button id="next">Reveal →</button></header><main id="app"></main><script>function cards(phone){
+</style><body class="display"><header><a>VAN <em>TRIVIA</em> GAME</a><span id="net">PREVIEW</span><button id="victoryDemo">Victory</button><button id="run">Test countdown</button><button id="prev">← Back</button><button id="next">Reveal →</button></header><main id="app"></main><script>function cards(phone){
  return '<div class="cards '+(visuals.includes(p.n)&&!p.duel?'art':'')+'">'+p.options.map((v,i)=>{
  const image=visuals.includes(p.n)&&!p.duel?'<img src="'+art[p.id+'-'+i]+'" alt="">':''
  const label=image+'<span><i>'+String.fromCharCode(65+i)+'</i> '+esc(v)+'</span>'
@@ -20,7 +20,7 @@ function stage(phone=false){
  const h=p.phase
  if(!h)return '<h2>Waiting for host…</h2>'
  if(h==='lobby')return phone?'<h2>You’re in!</h2>Watch the TV.': '<h2>Scan to join</h2>'+(p.qr?qr():'Waiting for the host')
- if(h==='end')return '<h3>Winner</h3><h1>'+names([p.winner])+'</h1>'
+ if(h==='end')return winnerStage()
  const title='<div class="bar"><b>'+(p.duel?'Tie-breaker':(p.n===20?'FINAL · ':'')+p.id+' / 20 · '+p.points+' PT')+'</b>'+(timed()?'<strong id="clock">'+left()+'</strong>':h==='reveal'?'ANSWER':'')+'</div>'
  if(h==='announce')return title+'<h2>Doubling down</h2>'+ (names(active(p).filter(k=>p.doubled?.[k]))||'Everyone passed')
  if(phone&&timed()&&!p.eligible?.[key])return title+'Watch the TV'
@@ -32,23 +32,40 @@ function stage(phone=false){
 }
 let tickKey='',chartHandle,autoToken='',autoAt=0
 function tickGain(n,total){
- const progress=1-(n-1)/Math.max(1,total-1)
- return .13+.74*progress**2.2
+ const x=1-(n-1)/Math.max(1,total-1)
+ return .23+.54*x*x+(n<=3?(4-n)*.14:0)
 }
 function clockTick(n,total){
  if(!context||!master||!volume||context.state!=='running')return
- const rate=context.sampleRate,len=Math.ceil(rate*.066)
- const b=context.createBuffer(1,len,rate),a=b.getChannelData(0)
- let prev=0
+ const rate=context.sampleRate,len=Math.ceil(rate*.104)
+ const buf=context.createBuffer(1,len,rate),a=buf.getChannelData(0)
+ let peak=0
  for(let i=0;i<len;i++){
- const x=Math.random()*2-1,t=i/rate
- a[i]=(x-prev)*.42*(Math.exp(-t*180)+(t>=.014?.46*Math.exp(-(t-.014)*120):0))
- prev=x
+ const t=i/rate,ring=n%2?2630:2320
+ const transient=Math.min(1,t*5500)*Math.exp(-t*109)
+ a[i]=(.58*Math.sin(2*Math.PI*ring*t)+.42*(Math.random()*2-1))*transient+
+ (t>.018?.3*Math.exp(-(t-.018)*95)*Math.sin(2*Math.PI*1270*(t-.018)):0)
+ peak=Math.max(peak,Math.abs(a[i]))
  }
- const src=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain()
- filter.type='bandpass';filter.frequency.value=n%2?2550:3150;filter.Q.value=.76
- src.buffer=b;gain.gain.value=tickGain(n,total)
- src.connect(filter);filter.connect(gain);gain.connect(master);src.start()
+ const source=context.createBufferSource(),gain=context.createGain()
+ source.buffer=buf;gain.gain.value=tickGain(n,total)/Math.max(.1,peak)
+ source.connect(gain);gain.connect(master);source.start()
+ if(typeof music!=='undefined'&&music&&n<=5){
+ const t=context.currentTime
+ music.gain.cancelScheduledValues(t)
+ music.gain.setTargetAtTime([0,.13,.19,.26,.39,.51][n],t,.08)
+ }
+}
+function phaseStyle(n){
+ return n>=16?'4':n>=11?'3':n>=6?'2':'1'
+}
+function winnerStage(){
+ const winner=p.teams[p.winner],members=p.roster?.[Number(p.winner.slice(1))]?.members
+ const size=Math.min(10,115/Math.max(1,winner.name.length))
+ const rows=rank(p).sort(([a],[b])=>Number(b===p.winner)-Number(a===p.winner))
+ const crown='<svg class="crown" viewBox="0 0 180 116" aria-hidden="true"><path fill="#ffcf4d" d="M8 22 51 55 90 8 129 55 172 22 151 87 29 87Z"/><path fill="#fff0a6" d="M8 22 66 84 28 84ZM90 8 74 56 90 75 106 56ZM172 22 114 84 152 84Z"/><path fill="#ffbe30" d="M30 94H150V108H30Z"/><path fill="#ba1340" d="M90 32 79 54 90 66 101 54Z"/><g fill="#fff2b6"><circle cx="9" cy="21" r="8"/><circle cx="171" cy="21" r="8"/><circle cx="90" cy="9" r="8"/></g></svg>'
+ const rain='<div class="rain" aria-hidden="true">'+Array.from({length:46},(_,i)=>'<b style="--x:'+(i*37%100)+'%;--speed:'+(3+i%7*.47)+'s;--delay:-'+(i*1.37%6)+'s;--gold:'+['#ffda57','#ff4365','#93f5ff','#fff2b0'][i%4]+'"></b>').join('')+'</div>'
+ return rain+'<div class="podium">'+crown+'<div class="champ">★ VICTORY ★</div><div class="winnerName" role="heading" aria-level="1" style="--size:'+size+'vw">'+esc(winner.name)+'</div>'+(members?.length?'<div class="crew">'+members.map(esc).join(' · ')+'</div>':'<br>')+'<div class="points">'+winner.score+' '+(winner.score===1?'POINT':'POINTS')+'</div><div class="finish">'+rows.map(([id,t])=>'<span style="--team:'+t.color+'">'+(id===p.winner?'★ ':'')+esc(t.name)+'<strong>'+t.score+'</strong></span>').join('')+'</div></div>'
 }
 function updateTimer(n){
  const clock=document.getElementById('clock')
@@ -110,7 +127,7 @@ function board(){
 function render(){
  syncChart()
  const full=tv&&chartOn()
- const mode=Math.ceil((p.n||1)/5),scene=[p.phase,p.id,p.token,p.qr,full].join('/')
+ const mode=phaseStyle(p.n),scene=[p.phase,p.id,p.token,p.qr,full].join('/')
  if(full){
  const identity=JSON.stringify([p.token,rank(p).map(([k,t])=>[k,t.name,t.score,t.color])])
  document.body.dataset.theme=mode
@@ -126,7 +143,7 @@ function render(){
  document.body.dataset.phase=p.phase||'waiting'
  if(host)dashboard()
  else if(tv){
- root.innerHTML='<section>'+(p.phase==='lobby'?lobbyPoster():p.qr?qr():stage())+'</section>'+board()
+ root.innerHTML=p.phase==='end'?winnerStage():'<section>'+(p.phase==='lobby'?lobbyPoster():p.qr?qr():stage())+'</section>'+board()
  sound(p,left())
  }else phoneView()
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&root.animate){
@@ -200,5 +217,11 @@ document.getElementById('run').onclick=()=>{
 document.getElementById('next').onclick=()=>show(i+1)
 document.getElementById('prev').onclick=()=>show(i-1)
 document.onkeydown=e=>{if(e.key==='ArrowRight')show(i+1);if(e.key==='ArrowLeft')show(i-1)}
-show(2)
+document.getElementById('victoryDemo').onclick=()=>{
+ clearInterval(metronome);clearTimeout(chartHandle)
+ p.phase='end';p.winner=rank(p)[0][0];p.token='winner'
+ render();document.getElementById('next').textContent='Next theme →'
+ document.getElementById('run').textContent='Test countdown'
+}
+show(6)
 </script></body></html>
