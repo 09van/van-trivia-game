@@ -226,3 +226,16 @@ body.display[data-phase="end"] main{display:grid;grid-template-columns:1fr;min-h
 .play .podium:before{display:none}.play .podium .winnerName{font-size:clamp(25px,8vw,58px)}
 .host .podium .winnerName{font-size:clamp(23px,4vw,65px)}
 @media(prefers-reduced-motion:reduce){.rain{display:none}}
+
+.display[data-phase="lobby"] main{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:4vw}
+.display[data-phase="lobby"] main>section{grid-column:span 2;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:4vw}
+.display .lobbyQR,.display .lobbyQR .qr{transform:none;min-width:0}
+.display .lobbyQR h2{transform:rotate(-4deg);margin-bottom:0}
+.display .qr svg{display:block;width:min(100%,43vh);height:auto;aspect-ratio:1;margin-inline:auto}
+.display .qr br{display:none}
+@media(orientation:portrait){
+.display[data-phase="lobby"] main{display:block;width:90%}
+.display[data-phase="lobby"] main>section{grid-template-columns:1fr;justify-items:center;gap:3vh}
+.display .lobbyQR{width:min(76vw,48vh)}
+.display .logotype{flex-direction:row;gap:.25em;font-size:8vw;transform:rotate(-4deg)}
+}
