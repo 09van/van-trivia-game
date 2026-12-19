@@ -169,6 +169,7 @@ function cards(phone){
 function stage(phone=false){
  const h=p.phase
  if(!h)return '<h2>Waiting for host…</h2>'
+ if(host && h==='lobby')return ''
  if(h==='lobby')return phone?'<h2>You’re in!</h2><p>'+esc((lineup()[+key[1]]?.members||[]).join(', '))+'</p>Watch the TV.': '<h2>Scan to join</h2>'+(p.qr?qr():'Waiting for the host')
  if(h==='end')return winnerStage()
  const title='<div class="bar"><b>'+(p.duel?'Tie-breaker':(p.n===20?'FINAL · ':'')+p.id+' / 20 · '+p.points+' PT')+'</b>'+(timed()?'<strong id="clock">'+left()+'</strong>':h==='reveal'?'ANSWER':'')+'</div>'
